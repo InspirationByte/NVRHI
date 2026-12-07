@@ -91,7 +91,9 @@ namespace nvrhi::vulkan
         clearState();
 
         flushVolatileBufferWrites();
-        
+
+        m_UploadManager->releaseLargeChunks(m_CurrentCmdBuf->referencedResources);
+
         m_UncachedShaderTableStates.clear();
     }
 

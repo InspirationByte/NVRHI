@@ -324,6 +324,8 @@ namespace nvrhi::d3d12
 
         clearStateCache();
 
+        m_UploadManager.releaseLargeChunks(m_Instance->referencedNativeResources);
+
         m_CurrentUploadBuffer = nullptr;
         m_VolatileConstantBufferAddresses.clear();
         m_UncachedShaderTableStates.clear();

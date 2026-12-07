@@ -252,6 +252,34 @@ namespace nvrhi::d3d12
         return true;
     }
 
+    void UploadManager::releaseLargeChunks(std::vector<RefCountPtr<IUnknown>>& referencedResources)
+    {
+        if (m_CurrentChunk)
+        {
+            m_ChunkPool.push_back(m_CurrentChunk);
+            m_CurrentChunk.reset();
+        }
+
+        const uint64_t defaultSize = align(uint64_t(m_DefaultChunkSize), BufferChunk::c_sizeAlignment);
+
+        for (auto it = m_ChunkPool.begin(); it != m_ChunkPool.end(); )
+        {
+            const std::shared_ptr<BufferChunk>& chunk = *it;
+
+            if (chunk->bufferSize <= defaultSize)
+            {
+                ++it;
+                continue;
+            }
+
+            referencedResources.push_back(chunk->buffer.Get());
+#ifdef NVRHI_D3D12_WITH_D3D12MA
+            referencedResources.push_back(chunk->allocation.Get());
+#endif
+            it = m_ChunkPool.erase(it);
+        }
+    }
+
     void UploadManager::submitChunks(uint64_t currentVersion, uint64_t submittedVersion)
     {
         if (m_CurrentChunk)

@@ -788,6 +788,10 @@ namespace nvrhi::d3d12
 
         void submitChunks(uint64_t currentVersion, uint64_t submittedVersion);
 
+        // Moves the chunks larger than the default size from the pool into 'referencedResources' of the command list
+        // instance being closed, so that they are freed when the GPU is done with it and not held by the pool forever.
+        void releaseLargeChunks(std::vector<RefCountPtr<IUnknown>>& referencedResources);
+
     private:
         const Context& m_Context;
         Queue* m_Queue;
