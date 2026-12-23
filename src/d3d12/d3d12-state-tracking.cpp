@@ -43,8 +43,18 @@ namespace nvrhi::d3d12
             switch (binding.type)  // NOLINT(clang-diagnostic-switch-enum)
             {
             case ResourceType::Texture_SRV:
-                requireTextureState(checked_cast<ITexture*>(binding.resourceHandle), binding.subresources, shaderResourceState);
+            {
+                // A depth texture can be sampled while it is also bound as a read-only depth attachment.
+                // The texture state is replaced here, not combined with the one set for the framebuffer,
+                // so include DepthRead, otherwise the depth test reads the texture in a wrong state.
+                Texture* texture = checked_cast<Texture*>(binding.resourceHandle);
+                const FormatInfo& formatInfo = getFormatInfo(texture->desc.format);
+                const ResourceStates srvState = (formatInfo.hasDepth || formatInfo.hasStencil)
+                    ? (shaderResourceState | ResourceStates::DepthRead)
+                    : shaderResourceState;
+                requireTextureState(texture, binding.subresources, srvState);
                 break;
+            }
 
             case ResourceType::Texture_UAV:
                 requireTextureState(checked_cast<ITexture*>(binding.resourceHandle), binding.subresources, ResourceStates::UnorderedAccess);
