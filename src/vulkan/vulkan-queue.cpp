@@ -119,6 +119,52 @@ namespace nvrhi::vulkan
         m_SignalSemaphoreValues.push_back(value);
     }
 
+    TrackedCommandBufferPtr Queue::initializeTextureLayouts(ICommandList* const* ppCmd, size_t numCmd)
+    {
+        std::vector<vk::ImageMemoryBarrier2> imageBarriers;
+
+        for (size_t i = 0; i < numCmd; i++)
+        {
+            for (const auto& [textureState, tracking] : checked_cast<CommandList*>(ppCmd[i])->getStateTracker().getTextureStates())
+            {
+                Texture* texture = static_cast<Texture*>(textureState);
+                if (!texture->needsInitialLayout.exchange(false))
+                    continue;
+
+                ResourceStateMapping const after = convertResourceState(texture->desc.initialState, true);
+                assert(after.imageLayout != vk::ImageLayout::eUndefined);
+
+                imageBarriers.push_back(vk::ImageMemoryBarrier2()
+                    .setSrcStageMask(vk::PipelineStageFlagBits2::eAllCommands)
+                    .setDstAccessMask(after.accessMask)
+                    .setDstStageMask(after.stageFlags)
+                    .setOldLayout(vk::ImageLayout::eUndefined)
+                    .setNewLayout(after.imageLayout)
+                    .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .setImage(texture->image)
+                    .setSubresourceRange(vk::ImageSubresourceRange()
+                        .setLayerCount(VK_REMAINING_ARRAY_LAYERS)
+                        .setLevelCount(VK_REMAINING_MIP_LEVELS)
+                        .setAspectMask(guessImageAspectFlags(texture->imageInfo.format))));
+            }
+        }
+
+        if (imageBarriers.empty())
+            return nullptr;
+
+        TrackedCommandBufferPtr commandBuffer = getOrCreateCommandBuffer();
+
+        auto beginInfo = vk::CommandBufferBeginInfo()
+            .setFlags(vk::CommandBufferUsageFlagBits::eOneTimeSubmit);
+
+        (void)commandBuffer->cmdBuf.begin(&beginInfo);
+        commandBuffer->cmdBuf.pipelineBarrier2(vk::DependencyInfo().setImageMemoryBarriers(imageBarriers));
+        commandBuffer->cmdBuf.end();
+
+        return commandBuffer;
+    }
+
     uint64_t Queue::submit(ICommandList* const* ppCmd, size_t numCmd)
     {
         // We want submit() to be free-threaded, but it accesses various members like m_WaitSemaphores,
@@ -129,7 +175,8 @@ namespace nvrhi::vulkan
         std::lock_guard lockGuard(m_Mutex);
         
         std::vector<vk::PipelineStageFlags> waitStageArray(m_WaitSemaphores.size());
-        std::vector<vk::CommandBuffer> commandBuffers(numCmd);
+        std::vector<vk::CommandBuffer> commandBuffers;
+        commandBuffers.reserve(numCmd + 1);
 
         for (size_t i = 0; i < m_WaitSemaphores.size(); i++)
         {
@@ -138,12 +185,19 @@ namespace nvrhi::vulkan
 
         uint64_t const submissionID = ++m_LastSubmittedID;
 
+        if (TrackedCommandBufferPtr initCommandBuffer = initializeTextureLayouts(ppCmd, numCmd))
+        {
+            commandBuffers.push_back(initCommandBuffer->cmdBuf);
+            initCommandBuffer->submissionID = submissionID;
+            m_LifetimeTracker.push(initCommandBuffer);
+        }
+
         for (size_t i = 0; i < numCmd; i++)
         {
             CommandList* commandList = checked_cast<CommandList*>(ppCmd[i]);
             TrackedCommandBufferPtr commandBuffer = commandList->getCurrentCmdBuf();
 
-            commandBuffers[i] = commandBuffer->cmdBuf;
+            commandBuffers.push_back(commandBuffer->cmdBuf);
 
             // If the command list provides a custom lifetime tracker, use that.
             // Otherwise, use our own tracker.
@@ -184,7 +238,7 @@ namespace nvrhi::vulkan
 
         auto submitInfo = vk::SubmitInfo()
             .setPNext(&timelineSemaphoreInfo)
-            .setCommandBufferCount(uint32_t(numCmd))
+            .setCommandBufferCount(uint32_t(commandBuffers.size()))
             .setPCommandBuffers(commandBuffers.data())
             .setWaitSemaphoreCount(uint32_t(m_WaitSemaphores.size()))
             .setPWaitSemaphores(m_WaitSemaphores.empty() ? nullptr : m_WaitSemaphores.data())

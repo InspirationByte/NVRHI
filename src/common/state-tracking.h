@@ -114,6 +114,7 @@ namespace nvrhi
         void keepTextureInitialStates();
         void commandListSubmitted();
 
+        [[nodiscard]] const std::unordered_map<TextureStateExtension*, std::unique_ptr<TextureState>>& getTextureStates() const { return m_TextureStates; }
         [[nodiscard]] const std::vector<TextureBarrier>& getTextureBarriers() const { return m_TextureBarriers; }
         [[nodiscard]] const std::vector<BufferBarrier>& getBufferBarriers() const { return m_BufferBarriers; }
         void clearBarriers() { m_TextureBarriers.clear(); m_BufferBarriers.clear(); }
