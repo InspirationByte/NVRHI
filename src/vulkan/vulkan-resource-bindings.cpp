@@ -533,7 +533,7 @@ namespace nvrhi::vulkan
                 if (binding.type == ResourceType::StructuredBuffer_UAV || binding.type == ResourceType::RawBuffer_UAV)
                     assert(buffer->desc.canHaveUAVs);
                 if (binding.type == ResourceType::StructuredBuffer_UAV || binding.type == ResourceType::StructuredBuffer_SRV)
-                    assert(buffer->desc.structStride != 0);
+                    assert(binding.structStride != 0 || buffer->desc.structStride != 0);
                 if (binding.type == ResourceType::RawBuffer_SRV|| binding.type == ResourceType::RawBuffer_UAV)
                     assert(buffer->desc.canHaveRawViews);
 

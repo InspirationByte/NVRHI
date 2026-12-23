@@ -1690,7 +1690,7 @@ namespace nvrhi::validation
                 return false;
             }
 
-            if (isStructuredView && desc.structStride == 0)
+            if (isStructuredView && binding.structStride == 0 && desc.structStride == 0)
             {
                 errorStream << "Cannot bind buffer " << utils::DebugNameToString(desc.debugName)
                     << " as " << utils::ResourceTypeToString(binding.type)

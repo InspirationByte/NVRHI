@@ -456,7 +456,7 @@ namespace nvrhi::d3d12
         context.device->CreateShaderResourceView(nullptr, &viewDesc, { descriptor });
     }
 
-    void Buffer::createSRV(size_t descriptor, Format format, BufferRange range, ResourceType type) const
+    void Buffer::createSRV(size_t descriptor, Format format, BufferRange range, ResourceType type, uint32_t structStride) const
     {
         D3D12_SHADER_RESOURCE_VIEW_DESC viewDesc = {};
 
@@ -473,11 +473,14 @@ namespace nvrhi::d3d12
         switch (type)  // NOLINT(clang-diagnostic-switch-enum)
         {
         case ResourceType::StructuredBuffer_SRV:
-            assert(desc.structStride != 0);
+            if (structStride == 0)
+                structStride = desc.structStride;
+            assert(structStride != 0);
+            assert(range.byteOffset % structStride == 0);
             viewDesc.Format = DXGI_FORMAT_UNKNOWN;
-            viewDesc.Buffer.FirstElement = range.byteOffset / desc.structStride;
-            viewDesc.Buffer.NumElements = (UINT)(range.byteSize / desc.structStride);
-            viewDesc.Buffer.StructureByteStride = desc.structStride;
+            viewDesc.Buffer.FirstElement = range.byteOffset / structStride;
+            viewDesc.Buffer.NumElements = (UINT)(range.byteSize / structStride);
+            viewDesc.Buffer.StructureByteStride = structStride;
             break;
 
         case ResourceType::RawBuffer_SRV:
@@ -517,7 +520,7 @@ namespace nvrhi::d3d12
         context.device->CreateUnorderedAccessView(nullptr, nullptr, &viewDesc, { descriptor });
     }
 
-    void Buffer::createUAV(size_t descriptor, Format format, BufferRange range, ResourceType type) const
+    void Buffer::createUAV(size_t descriptor, Format format, BufferRange range, ResourceType type, uint32_t structStride) const
     {
         D3D12_UNORDERED_ACCESS_VIEW_DESC viewDesc = {};
 
@@ -533,11 +536,14 @@ namespace nvrhi::d3d12
         switch (type)  // NOLINT(clang-diagnostic-switch-enum)
         {
         case ResourceType::StructuredBuffer_UAV:
-            assert(desc.structStride != 0);
+            if (structStride == 0)
+                structStride = desc.structStride;
+            assert(structStride != 0);
+            assert(range.byteOffset % structStride == 0);
             viewDesc.Format = DXGI_FORMAT_UNKNOWN;
-            viewDesc.Buffer.FirstElement = range.byteOffset / desc.structStride;
-            viewDesc.Buffer.NumElements = (UINT)(range.byteSize / desc.structStride);
-            viewDesc.Buffer.StructureByteStride = desc.structStride;
+            viewDesc.Buffer.FirstElement = range.byteOffset / structStride;
+            viewDesc.Buffer.NumElements = (UINT)(range.byteSize / structStride);
+            viewDesc.Buffer.StructureByteStride = structStride;
             break;
 
         case ResourceType::RawBuffer_UAV:

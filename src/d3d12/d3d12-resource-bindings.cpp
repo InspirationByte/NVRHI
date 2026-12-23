@@ -170,7 +170,7 @@ namespace nvrhi::d3d12
                                 Buffer* buffer = checked_cast<Buffer*>(binding.resourceHandle);
                                 pResource = buffer;
 
-                                buffer->createSRV(descriptorHandle.ptr, binding.format, binding.range, binding.type);
+                                buffer->createSRV(descriptorHandle.ptr, binding.format, binding.range, binding.type, binding.structStride);
 
                                 if (!buffer->permanentState)
                                     bindingsThatNeedTransitions.push_back(static_cast<uint16_t>(bindingIndex));
@@ -194,7 +194,7 @@ namespace nvrhi::d3d12
                                 Buffer* buffer = checked_cast<Buffer*>(binding.resourceHandle);
                                 pResource = buffer;
 
-                                buffer->createUAV(descriptorHandle.ptr, binding.format, binding.range, binding.type);
+                                buffer->createUAV(descriptorHandle.ptr, binding.format, binding.range, binding.type, binding.structStride);
 
                                 if (!buffer->permanentState)
                                     bindingsThatNeedTransitions.push_back(static_cast<uint16_t>(bindingIndex));
@@ -920,14 +920,14 @@ namespace nvrhi::d3d12
         case ResourceType::StructuredBuffer_SRV:
         case ResourceType::RawBuffer_SRV: {
             Buffer* buffer = checked_cast<Buffer*>(binding.resourceHandle);
-            buffer->createSRV(descriptorHandle.ptr, binding.format, binding.range, binding.type);
+            buffer->createSRV(descriptorHandle.ptr, binding.format, binding.range, binding.type, binding.structStride);
             break;
         }
         case ResourceType::TypedBuffer_UAV:
         case ResourceType::StructuredBuffer_UAV:
         case ResourceType::RawBuffer_UAV: {
             Buffer* buffer = checked_cast<Buffer*>(binding.resourceHandle);
-            buffer->createUAV(descriptorHandle.ptr, binding.format, binding.range, binding.type);
+            buffer->createUAV(descriptorHandle.ptr, binding.format, binding.range, binding.type, binding.structStride);
             break;
         }
         case ResourceType::ConstantBuffer: {

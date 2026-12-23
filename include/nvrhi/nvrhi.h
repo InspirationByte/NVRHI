@@ -2189,7 +2189,10 @@ namespace nvrhi
         // Packed ComponentMapping for Texture_SRV; 0 inherits the texture's
         // defaultComponentMapping. See resolveComponentMapping().
         uint16_t overrideComponentMapping;
-        uint16_t unused2; // padding
+
+        // Element size of the shader structure for StructuredBuffer_SRV, StructuredBuffer_UAV; 0 takes BufferDesc::structStride.
+        // DX12: the stride of the descriptor must match the shader, one buffer can be bound with different structures.
+        uint16_t structStride;
 
         union
         {
@@ -2210,6 +2213,7 @@ namespace nvrhi
                 && dimension == b.dimension
                 && format == b.format
                 && overrideComponentMapping == b.overrideComponentMapping
+                && structStride == b.structStride
                 && rawData[0] == b.rawData[0]
                 && rawData[1] == b.rawData[1];
         }
@@ -2238,7 +2242,7 @@ namespace nvrhi
             result.rawData[1] = 0;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2256,7 +2260,7 @@ namespace nvrhi
             result.subresources = subresources;
             result.unused = 0;
             result.overrideComponentMapping = packComponentMapping(overrideComponentMapping);
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2274,7 +2278,7 @@ namespace nvrhi
             result.subresources = subresources;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2290,7 +2294,7 @@ namespace nvrhi
             result.range = range;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2306,7 +2310,7 @@ namespace nvrhi
             result.range = range;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2324,7 +2328,7 @@ namespace nvrhi
             result.range = range;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2341,7 +2345,7 @@ namespace nvrhi
             result.rawData[1] = 0;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2358,11 +2362,12 @@ namespace nvrhi
             result.rawData[1] = 0;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
-        static BindingSetItem StructuredBuffer_SRV(uint32_t slot, IBuffer* buffer, Format format = Format::UNKNOWN, BufferRange range = EntireBuffer)
+        static BindingSetItem StructuredBuffer_SRV(uint32_t slot, IBuffer* buffer, Format format = Format::UNKNOWN, BufferRange range = EntireBuffer,
+            uint16_t structStride = 0)
         {
             BindingSetItem result;
             result.slot = slot;
@@ -2374,11 +2379,12 @@ namespace nvrhi
             result.range = range;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = structStride;
             return result;
         }
 
-        static BindingSetItem StructuredBuffer_UAV(uint32_t slot, IBuffer* buffer, Format format = Format::UNKNOWN, BufferRange range = EntireBuffer)
+        static BindingSetItem StructuredBuffer_UAV(uint32_t slot, IBuffer* buffer, Format format = Format::UNKNOWN, BufferRange range = EntireBuffer,
+            uint16_t structStride = 0)
         {
             BindingSetItem result;
             result.slot = slot;
@@ -2390,7 +2396,7 @@ namespace nvrhi
             result.range = range;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = structStride;
             return result;
         }
 
@@ -2406,7 +2412,7 @@ namespace nvrhi
             result.range = range;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2422,7 +2428,7 @@ namespace nvrhi
             result.range = range;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2439,7 +2445,7 @@ namespace nvrhi
             result.range.byteSize = byteSize;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -2455,7 +2461,7 @@ namespace nvrhi
             result.subresources = AllSubresources;
             result.unused = 0;
             result.overrideComponentMapping = 0;
-            result.unused2 = 0;
+            result.structStride = 0;
             return result;
         }
 
@@ -3984,6 +3990,7 @@ namespace std
             nvrhi::hash_combine(value, s.dimension);
             nvrhi::hash_combine(value, s.format);
             nvrhi::hash_combine(value, s.overrideComponentMapping);
+            nvrhi::hash_combine(value, s.structStride);
             nvrhi::hash_combine(value, s.rawData[0]);
             nvrhi::hash_combine(value, s.rawData[1]);
             return value;
