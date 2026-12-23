@@ -282,6 +282,16 @@ namespace nvrhi::vulkan
 
         if (desc.sharedResourceFlags == SharedResourceFlags::Shared)
             texture->imageInfo.setPNext(&texture->externalMemoryImageInfo);
+
+        // Several command lists can be recorded with a new texture before the first of them is submitted. If each one
+        // starts from the UNDEFINED layout, the next one discards what the previous one has written. So all of them start
+        // from the initial state, and Queue::submit sets the initial layout.
+        // Virtual textures can alias memory within one command list, they are discarded at the first use.
+        if (desc.keepInitialState && !desc.isVirtual && !desc.isTiled)
+        {
+            texture->stateInitialized = true;
+            texture->needsInitialLayout = true;
+        }
     }
 
     TextureSubresourceView& Texture::getSubresourceView(const TextureSubresourceSet& subresource, TextureDimension dimension,

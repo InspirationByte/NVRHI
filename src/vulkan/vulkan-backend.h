@@ -27,6 +27,7 @@
 #include <nvrhi/common/aftermath.h>
 #include "../common/state-tracking.h"
 #include "../common/versioning.h"
+#include <atomic>
 #include <mutex>
 #include <list>
 
@@ -299,6 +300,9 @@ namespace nvrhi::vulkan
 
         friend class CommandListLifetimeTracker;
         void returnCommandBuffersToPool(std::list<TrackedCommandBufferPtr> const& commandBuffers);
+
+        // Returns a command buffer that puts the new textures of the command lists into their initial states, or nullptr
+        TrackedCommandBufferPtr initializeTextureLayouts(ICommandList* const* ppCmd, size_t numCmd);
     };
 
     class MemoryResource
@@ -422,6 +426,9 @@ namespace nvrhi::vulkan
         HeapHandle heap;
 
         void* sharedHandle = nullptr;
+
+        // The image is in the UNDEFINED layout until the first submission that uses it, see Queue::submit
+        std::atomic<bool> needsInitialLayout = false;
 
         // contains subresource views for this texture
         // note that we only create the views that the app uses, and that multiple views may map to the same subresources
@@ -1325,6 +1332,7 @@ namespace nvrhi::vulkan
         const CommandListParameters& getDesc() override { return m_CommandListParameters; }
 
         TrackedCommandBufferPtr getCurrentCmdBuf() const { return m_CurrentCmdBuf; }
+        const CommandListResourceStateTracker& getStateTracker() const { return m_StateTracker; }
 
     private:
         Device* m_Device;
