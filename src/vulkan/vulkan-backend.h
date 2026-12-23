@@ -37,6 +37,12 @@
 #include <rtxmu/VkAccelStructManager.h>
 #endif
 
+#ifdef NVRHI_VULKAN_WITH_VMA
+#define VMA_STATIC_VULKAN_FUNCTIONS 0
+#define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
+#include <vk_mem_alloc.h>
+#endif
+
 #if (VK_HEADER_VERSION < 318)
 #error "Vulkan SDK version 1.4.318 or later is required to compile NVRHI"
 #endif
@@ -306,6 +312,10 @@ namespace nvrhi::vulkan
     public:
         bool managed = true;
         vk::DeviceMemory memory;
+#ifdef NVRHI_VULKAN_WITH_VMA
+        // Part of a memory block that is owned by the allocator, 'memory' is null then
+        VmaAllocation allocation = nullptr;
+#endif
     };
 
     class VulkanAllocator
@@ -314,6 +324,10 @@ namespace nvrhi::vulkan
         explicit VulkanAllocator(const VulkanContext& context)
             : m_Context(context)
         { }
+        ~VulkanAllocator();
+
+        // Called when the extensions in the context are known
+        vk::Result initialize();
 
         vk::Result allocateBufferMemory(Buffer* buffer, bool enableBufferAddress = false) const;
         void freeBufferMemory(Buffer* buffer) const;
@@ -330,8 +344,15 @@ namespace nvrhi::vulkan
             VkBuffer dedicatedBuffer = nullptr) const;
         void freeMemory(MemoryResource* res) const;
 
+#ifdef NVRHI_VULKAN_WITH_VMA
+        VmaAllocator getVmaAllocator() const { return m_VmaAllocator; }
+#endif
+
     private:
         const VulkanContext& m_Context;
+#ifdef NVRHI_VULKAN_WITH_VMA
+        VmaAllocator m_VmaAllocator = nullptr;
+#endif
     };
 
     class Heap : public MemoryResource, public RefCounter<IHeap>
@@ -1090,6 +1111,7 @@ namespace nvrhi::vulkan
         ~Device() override;
 
         Queue* getQueue(CommandQueue queue) const { return m_Queues[int(queue)].get(); }
+        const VulkanAllocator& getAllocator() const { return m_Allocator; }
         vk::QueryPool getTimerQueryPool() const { return m_TimerQueryPool; }
 
         // IResource implementation
