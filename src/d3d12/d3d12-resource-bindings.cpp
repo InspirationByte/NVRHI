@@ -846,6 +846,8 @@ namespace nvrhi::d3d12
             hash_combine(hash, pipelineLayout.Get());
         
         hash_combine(hash, allowInputLayout ? 1u : 0u);
+
+        std::lock_guard lockGuard(m_Resources.rootsigCacheMutex);
         
         // Get a cached RS and AddRef it (if it exists)
         RefCountPtr<RootSignature> rootsig = m_Resources.rootsigCache[hash];
@@ -863,9 +865,17 @@ namespace nvrhi::d3d12
         return rootsig;
     }
 
+    unsigned long RootSignature::Release()
+    {
+        // The cache has weak references: getRootSignature must not find an object that has no references left
+        // and is not removed from the cache yet
+        std::lock_guard lockGuard(m_Resources.rootsigCacheMutex);
+        return RefCounter<IRootSignature>::Release();
+    }
+
     RootSignature::~RootSignature()
     {
-        // Remove the root signature from the cache
+        // Remove the root signature from the cache, Release has locked it
         const auto it = m_Resources.rootsigCache.find(hash);
         if (it != m_Resources.rootsigCache.end())
             m_Resources.rootsigCache.erase(it);
