@@ -20,10 +20,57 @@
 * DEALINGS IN THE SOFTWARE.
 */
 
+#ifdef NVRHI_VULKAN_WITH_VMA
+#define VMA_IMPLEMENTATION
+#endif
 #include "vulkan-backend.h"
 
 namespace nvrhi::vulkan
 {
+    VulkanAllocator::~VulkanAllocator()
+    {
+#ifdef NVRHI_VULKAN_WITH_VMA
+        vmaDestroyAllocator(m_VmaAllocator);
+#endif
+    }
+
+    vk::Result VulkanAllocator::initialize()
+    {
+#ifdef NVRHI_VULKAN_WITH_VMA
+        VmaVulkanFunctions functions{};
+        functions.vkGetInstanceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr;
+        functions.vkGetDeviceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr;
+
+        VmaAllocatorCreateInfo createInfo{};
+        createInfo.flags = m_Context.extensions.buffer_device_address ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT : 0;
+        createInfo.physicalDevice = m_Context.physicalDevice;
+        createInfo.device = m_Context.device;
+        createInfo.instance = m_Context.instance;
+        createInfo.preferredLargeHeapBlockSize = 64ull * 1024 * 1024; // same as D3D12MA
+        createInfo.pAllocationCallbacks = reinterpret_cast<const VkAllocationCallbacks*>(m_Context.allocationCallbacks);
+        createInfo.pVulkanFunctions = &functions;
+        createInfo.vulkanApiVersion = VK_API_VERSION_1_3;
+
+        return vk::Result(vmaCreateAllocator(&createInfo, &m_VmaAllocator));
+#else
+        return vk::Result::eSuccess;
+#endif
+    }
+
+#ifdef NVRHI_VULKAN_WITH_VMA
+    static VmaAllocationCreateInfo getAllocationCreateInfo(vk::MemoryPropertyFlags memPropertyFlags)
+    {
+        VmaAllocationCreateInfo allocInfo{};
+        allocInfo.flags = VMA_ALLOCATION_CREATE_STRATEGY_MIN_TIME_BIT;
+        allocInfo.requiredFlags = VkMemoryPropertyFlags(memPropertyFlags);
+
+        // A block can be mapped only once, so the buffers in it are mapped all the time
+        if (memPropertyFlags & vk::MemoryPropertyFlagBits::eHostVisible)
+            allocInfo.flags |= VMA_ALLOCATION_CREATE_MAPPED_BIT;
+
+        return allocInfo;
+    }
+#endif
 
     static vk::MemoryPropertyFlags pickBufferMemoryProperties(const BufferDesc& d)
     {
@@ -47,12 +94,28 @@ namespace nvrhi::vulkan
 
     vk::Result VulkanAllocator::allocateBufferMemory(Buffer *buffer, bool enableDeviceAddress) const
     {
+        const bool enableMemoryExport = (buffer->desc.sharedResourceFlags & SharedResourceFlags::Shared) != 0;
+
+#ifdef NVRHI_VULKAN_WITH_VMA
+        // Shared resources need their own exportable memory
+        if (!enableMemoryExport)
+        {
+            const VmaAllocationCreateInfo createInfo = getAllocationCreateInfo(pickBufferMemoryProperties(buffer->desc));
+            VmaAllocationInfo allocationInfo{};
+            vk::Result vmaRes = vk::Result(vmaAllocateMemoryForBuffer(m_VmaAllocator, buffer->buffer, &createInfo, &buffer->allocation, &allocationInfo));
+            CHECK_VK_RETURN(vmaRes)
+
+            buffer->mappedMemory = allocationInfo.pMappedData;
+
+            return vk::Result(vmaBindBufferMemory(m_VmaAllocator, buffer->allocation, buffer->buffer));
+        }
+#endif
+
         // figure out memory requirements
         vk::MemoryRequirements memRequirements;
         m_Context.device.getBufferMemoryRequirements(buffer->buffer, &memRequirements);
 
         // allocate memory
-        const bool enableMemoryExport = (buffer->desc.sharedResourceFlags & SharedResourceFlags::Shared) != 0;
         const vk::Result res = allocateMemory(buffer, memRequirements, pickBufferMemoryProperties(buffer->desc), enableDeviceAddress, enableMemoryExport, nullptr, buffer->buffer);
         CHECK_VK_RETURN(res)
 
@@ -68,14 +131,27 @@ namespace nvrhi::vulkan
 
     vk::Result VulkanAllocator::allocateTextureMemory(Texture *texture) const
     {
+        const vk::MemoryPropertyFlags memProperties = vk::MemoryPropertyFlagBits::eDeviceLocal;
+        const bool enableMemoryExport = (texture->desc.sharedResourceFlags & SharedResourceFlags::Shared) != 0;
+
+#ifdef NVRHI_VULKAN_WITH_VMA
+        // Shared resources need their own exportable memory
+        if (!enableMemoryExport)
+        {
+            const VmaAllocationCreateInfo createInfo = getAllocationCreateInfo(memProperties);
+            vk::Result vmaRes = vk::Result(vmaAllocateMemoryForImage(m_VmaAllocator, texture->image, &createInfo, &texture->allocation, nullptr));
+            CHECK_VK_RETURN(vmaRes)
+
+            return vk::Result(vmaBindImageMemory(m_VmaAllocator, texture->allocation, texture->image));
+        }
+#endif
+
         // grab the image memory requirements
         vk::MemoryRequirements memRequirements;
         m_Context.device.getImageMemoryRequirements(texture->image, &memRequirements);
 
         // allocate memory
-        const vk::MemoryPropertyFlags memProperties = vk::MemoryPropertyFlagBits::eDeviceLocal;
         const bool enableDeviceAddress = false;
-        const bool enableMemoryExport = (texture->desc.sharedResourceFlags & SharedResourceFlags::Shared) != 0;
         const vk::Result res = allocateMemory(texture, memRequirements, memProperties, enableDeviceAddress, enableMemoryExport, texture->image, nullptr);
         CHECK_VK_RETURN(res)
 
@@ -162,6 +238,18 @@ namespace nvrhi::vulkan
     void VulkanAllocator::freeMemory(MemoryResource *res) const
     {
         assert(res->managed);
+
+#ifdef NVRHI_VULKAN_WITH_VMA
+        if (res->allocation)
+        {
+            vmaFreeMemory(m_VmaAllocator, res->allocation);
+            res->allocation = nullptr;
+            return;
+        }
+#endif
+
+        if (!res->memory)
+            return;
 
         m_Context.device.freeMemory(res->memory, m_Context.allocationCallbacks);
         res->memory = vk::DeviceMemory(nullptr);

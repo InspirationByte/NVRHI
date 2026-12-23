@@ -804,11 +804,7 @@ namespace nvrhi::vulkan
                 image = vk::Image();
             }
 
-            if (memory)
-            {
-                m_Allocator.freeTextureMemory(this);
-                memory = vk::DeviceMemory();
-            }
+            m_Allocator.freeTextureMemory(this);
         }
     }
 

@@ -243,8 +243,14 @@ namespace nvrhi::vulkan
             m_Context.warning("Opacity micro-maps are not currently supported by RTXMU.");
         }
 #endif
+        vk::Result res = m_Allocator.initialize();
+        if (res != vk::Result::eSuccess)
+        {
+            m_Context.error("Failed to initialize the memory allocator");
+        }
+
         auto pipelineInfo = vk::PipelineCacheCreateInfo();
-        vk::Result res = m_Context.device.createPipelineCache(&pipelineInfo,
+        res = m_Context.device.createPipelineCache(&pipelineInfo,
             m_Context.allocationCallbacks,
             &m_Context.pipelineCache);
 

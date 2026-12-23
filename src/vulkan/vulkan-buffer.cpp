@@ -140,7 +140,8 @@ namespace nvrhi::vulkan
 
             if (desc.isVolatile)
             {
-                buffer->mappedMemory = m_Context.device.mapMemory(buffer->memory, 0, size);
+                if (!buffer->mappedMemory) // already mapped by the allocator
+                    buffer->mappedMemory = m_Context.device.mapMemory(buffer->memory, 0, size);
                 assert(buffer->mappedMemory);
             }
 
@@ -400,6 +401,15 @@ namespace nvrhi::vulkan
             // but that should be fine - better than using potentially hundreds of ranges.
             int numVersions = state.maxVersion - state.minVersion + 1;
 
+#ifdef NVRHI_VULKAN_WITH_VMA
+            if (buffer->allocation)
+            {
+                vmaFlushAllocation(m_Device->getAllocator().getVmaAllocator(), buffer->allocation,
+                    state.minVersion * buffer->desc.byteSize, numVersions * buffer->desc.byteSize);
+                continue;
+            }
+#endif
+
             auto range = vk::MappedMemoryRange()
                 .setMemory(buffer->memory)
                 .setOffset(state.minVersion * buffer->desc.byteSize)
@@ -588,11 +598,9 @@ namespace nvrhi::vulkan
             m_Context.info(ss.str());
         }
 
-        if (mappedMemory)
-        {
+        if (mappedMemory && memory)
             m_Context.device.unmapMemory(memory);
-            mappedMemory = nullptr;
-        }
+        mappedMemory = nullptr;
 
         for (auto&& iter : viewCache)
         {
@@ -608,11 +616,7 @@ namespace nvrhi::vulkan
             m_Context.device.destroyBuffer(buffer, m_Context.allocationCallbacks);
             buffer = vk::Buffer();
 
-            if (memory)
-            {
-                m_Allocator.freeBufferMemory(this);
-                memory = vk::DeviceMemory();
-            }
+            m_Allocator.freeBufferMemory(this);
         }
     }
 
@@ -665,6 +669,14 @@ namespace nvrhi::vulkan
         // TODO: there should be a barrier... But there can't be a command list here
         // buffer->barrier(cmd, vk::PipelineStageFlagBits::eHost, accessFlags);
 
+#ifdef NVRHI_VULKAN_WITH_VMA
+        if (buffer->allocation)
+        {
+            assert(buffer->mappedMemory);
+            return static_cast<char*>(buffer->mappedMemory) + offset;
+        }
+#endif
+
         void* ptr = nullptr;
         [[maybe_unused]] const vk::Result res = m_Context.device.mapMemory(buffer->memory, offset, size, vk::MemoryMapFlags(), &ptr);
         assert(res == vk::Result::eSuccess);
@@ -682,6 +694,11 @@ namespace nvrhi::vulkan
     void Device::unmapBuffer(IBuffer* _buffer)
     {
         Buffer* buffer = checked_cast<Buffer*>(_buffer);
+
+#ifdef NVRHI_VULKAN_WITH_VMA
+        if (buffer->allocation)
+            return; // stays mapped
+#endif
 
         m_Context.device.unmapMemory(buffer->memory);
 
