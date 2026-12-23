@@ -219,6 +219,10 @@ namespace nvrhi::d3d12
         std::vector<uint64_t> asBuildsCompleted;
 #endif
 
+        // Pipelines can be created and released on different threads.
+        // Recursive, because the last reference can be released while the cache is locked.
+        std::recursive_mutex rootsigCacheMutex;
+
         // The cache does not own the RS objects, so store weak references
         std::unordered_map<size_t, RootSignature*> rootsigCache;
 
@@ -551,6 +555,7 @@ namespace nvrhi::d3d12
         { }
 
         ~RootSignature() override;
+        unsigned long Release() override;
         Object getNativeObject(ObjectType objectType) override;
 
     private:
