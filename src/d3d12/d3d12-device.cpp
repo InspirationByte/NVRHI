@@ -490,6 +490,20 @@ namespace nvrhi::d3d12
                 ss << "D3D12 Allocator initialization failed, result = 0x" << std::hex << std::setw(8) << hr;
                 m_Context.error(ss.str());
             }
+            else
+            {
+                // Creating a heap takes milliseconds and locks the pool. The default pool keeps only one empty
+                // heap, so uploads would create and destroy heaps all the time. This pool never frees the first ones
+                D3D12MA::POOL_DESC poolDesc{};
+                poolDesc.Flags = D3D12MA_RECOMMENDED_POOL_FLAGS;
+                poolDesc.HeapProperties.Type = D3D12_HEAP_TYPE_UPLOAD;
+                poolDesc.HeapFlags = D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS | D3D12MA_RECOMMENDED_HEAP_FLAGS;
+                poolDesc.BlockSize = 64 * 1024 * 1024;
+                poolDesc.MinBlockCount = 2;
+
+                if (FAILED(m_Context.allocator->CreatePool(&poolDesc, &m_Context.uploadPool)))
+                    m_Context.info("Couldn't create the upload memory pool, the default one is used");
+            }
         }
 #endif // #ifdef NVRHI_D3D12_WITH_D3D12MA
     }
