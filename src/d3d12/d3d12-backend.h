@@ -161,6 +161,7 @@ namespace nvrhi::d3d12
 #endif
 #ifdef NVRHI_D3D12_WITH_D3D12MA
         RefCountPtr<D3D12MA::Allocator> allocator;
+        RefCountPtr<D3D12MA::Pool> uploadPool; // nullptr if not created, the default pool is used then
 #endif
 
         RefCountPtr<ID3D12CommandSignature> drawIndirectSignature;

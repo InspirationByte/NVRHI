@@ -152,6 +152,8 @@ namespace nvrhi::d3d12
             allocDesc.Flags = static_cast<D3D12MA::ALLOCATION_FLAGS>(D3D12MA::ALLOCATION_FLAG_WITHIN_BUDGET | D3D12MA::ALLOCATION_FLAG_STRATEGY_MIN_TIME);
             allocDesc.HeapType = heapProps.Type;
             allocDesc.ExtraHeapFlags = heapFlags;
+            if (heapProps.Type == D3D12_HEAP_TYPE_UPLOAD && heapFlags == D3D12_HEAP_FLAG_NONE)
+                allocDesc.CustomPool = m_Context.uploadPool;
 
             res = m_Context.allocator->CreateResource2(
                 &allocDesc,
