@@ -317,8 +317,6 @@ namespace nvrhi::vulkan
 
     void Queue::runGarbageCollection()
     {
-        std::lock_guard lockGuard(m_Mutex);
-        
         m_LifetimeTracker.runGarbageCollection();
     }
 
@@ -340,47 +338,48 @@ namespace nvrhi::vulkan
     {
         std::list<TrackedCommandBufferPtr> releasedCmdBufs;
 
-        uint64_t lastFinishedID = m_Queue->updateLastFinishedID();
-
-        auto it = m_CommandBuffersInFlight.begin();
-        for (; it != m_CommandBuffersInFlight.end(); ++it)
         {
-            TrackedCommandBufferPtr const& cmd = *it;
-            if (cmd->submissionID <= lastFinishedID)
-            {
-                cmd->referencedResources.clear();
-                cmd->referencedStagingBuffers.clear();
-                cmd->submissionID = 0;
-                releasedCmdBufs.push_back(cmd);
+            std::lock_guard lockGuard(m_Queue->m_Mutex);
+
+            uint64_t lastFinishedID = m_Queue->updateLastFinishedID();
+
+            auto it = m_CommandBuffersInFlight.begin();
+            while (it != m_CommandBuffersInFlight.end() && (*it)->submissionID <= lastFinishedID)
+                ++it;
+
+            releasedCmdBufs.splice(releasedCmdBufs.end(), m_CommandBuffersInFlight, m_CommandBuffersInFlight.begin(), it);
+        }
+
+        if (releasedCmdBufs.empty())
+            return;
+
+        // Releasing the resources can take milliseconds. It is done without the queue mutex,
+        // so that other threads can open and submit command lists meanwhile.
+        for (TrackedCommandBufferPtr const& cmd : releasedCmdBufs)
+        {
+            cmd->referencedResources.clear();
+            cmd->referencedStagingBuffers.clear();
+            cmd->submissionID = 0;
 
 #ifdef NVRHI_WITH_RTXMU
-                if (!cmd->rtxmuBuildIds.empty())
-                {
-                    std::lock_guard lockGuard(m_Context.rtxMuResources->asListMutex);
-                    
-                    m_Context.rtxMuResources->asBuildsCompleted.insert(m_Context.rtxMuResources->asBuildsCompleted.end(),
-                        cmd->rtxmuBuildIds.begin(), cmd->rtxmuBuildIds.end());
-
-                    cmd->rtxmuBuildIds.clear();
-                }
-                if (!cmd->rtxmuCompactionIds.empty())
-                {
-                    m_Context.rtxMemUtil->GarbageCollection(cmd->rtxmuCompactionIds);
-                    cmd->rtxmuCompactionIds.clear();
-                }
-#endif
-            }
-            else
+            if (!cmd->rtxmuBuildIds.empty())
             {
-                break;
+                std::lock_guard lockGuard(m_Context.rtxMuResources->asListMutex);
+
+                m_Context.rtxMuResources->asBuildsCompleted.insert(m_Context.rtxMuResources->asBuildsCompleted.end(),
+                    cmd->rtxmuBuildIds.begin(), cmd->rtxmuBuildIds.end());
+
+                cmd->rtxmuBuildIds.clear();
             }
+            if (!cmd->rtxmuCompactionIds.empty())
+            {
+                m_Context.rtxMemUtil->GarbageCollection(cmd->rtxmuCompactionIds);
+                cmd->rtxmuCompactionIds.clear();
+            }
+#endif
         }
 
-        if (it != m_CommandBuffersInFlight.begin())
-        {
-            m_CommandBuffersInFlight.erase(m_CommandBuffersInFlight.begin(), it);
-            m_Queue->returnCommandBuffersToPool(releasedCmdBufs);
-        }
+        m_Queue->returnCommandBuffersToPool(releasedCmdBufs);
     }
 
     void CommandListLifetimeTracker::push(TrackedCommandBufferPtr commandBuffer)
