@@ -381,7 +381,8 @@ namespace nvrhi::d3d12
 
     BindingSet::~BindingSet()
     {
-        m_Resources.shaderResourceViewHeap.releaseDescriptors(descriptorTableSRVetc);
+        if (descriptorTableValidSRVetc)
+            m_Resources.shaderResourceViewHeap.releaseDescriptors(descriptorTableSRVetc);
 
         if (descriptorTableValidSamplers)
             m_Resources.releaseSamplerTable(descriptorTableSamplers);
@@ -454,6 +455,9 @@ namespace nvrhi::d3d12
 
     DescriptorTable::~DescriptorTable()
     {
+        if (capacity == 0)
+            return;
+
         StaticDescriptorHeap& heap = getDescriptorHeap();
 
         heap.releaseDescriptors(firstDescriptor);
