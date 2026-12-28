@@ -148,7 +148,11 @@ namespace nvrhi::d3d12
             m_Resources.depthStencilViewHeap.releaseDescriptors(pair.second);
 
         for (auto index : m_ClearMipLevelUAVs)
-            m_Resources.shaderResourceViewHeap.releaseDescriptors(index);
+        {
+            // created only for the mip levels that were cleared
+            if (index != DescriptorIndex{})
+                m_Resources.shaderResourceViewHeap.releaseDescriptors(index);
+        }
 
         for (auto pair : m_CustomSRVs)
             m_Resources.shaderResourceViewHeap.releaseDescriptors(pair.second);
@@ -583,7 +587,7 @@ namespace nvrhi::d3d12
 
         DescriptorIndex descriptorIndex = m_ClearMipLevelUAVs[mipLevel];
 
-        if (descriptorIndex == DescriptorIndex{})
+        if (descriptorIndex != DescriptorIndex{})
             return descriptorIndex;
 
         descriptorIndex = m_Resources.shaderResourceViewHeap.allocateDescriptor();
